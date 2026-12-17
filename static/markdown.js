@@ -19,6 +19,18 @@ function renderMarkdown(source) {
   const out = [];
   let list = null; // "ul" | "ol" | null
   let paragraph = [];
+  let table = []; // rows of cells
+
+  const flushTable = () => {
+    if (!table.length) return;
+    const [head, ...body] = table;
+    const cells = (row, tag) => row.map((c) => `<${tag}>${renderInline(c)}</${tag}>`).join("");
+    out.push(
+      `<div class="table-wrap"><table><thead><tr>${cells(head, "th")}</tr></thead>` +
+        `<tbody>${body.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`,
+    );
+    table = [];
+  };
 
   const flushParagraph = () => {
     if (paragraph.length) out.push(`<p>${paragraph.map(renderInline).join("<br>")}</p>`);
@@ -35,6 +47,18 @@ function renderMarkdown(source) {
     const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
     const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
 
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      flushParagraph(); closeList();
+      if (!/^\s*\|[\s:|-]+\|\s*$/.test(line)) table.push(line.trim().slice(1, -1).split("|").map((c) => c.trim()));
+      continue;
+    }
+    flushTable();
+    const quote = line.match(/^\s*>\s?(.*)$/);
+    if (quote) {
+      flushParagraph(); closeList();
+      out.push(`<blockquote>${renderInline(quote[1])}</blockquote>`);
+      continue;
+    }
     if (!line.trim()) { flushParagraph(); closeList(); continue; }
     if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushParagraph(); closeList(); out.push("<hr>"); continue; }
     if (heading) {
@@ -52,5 +76,6 @@ function renderMarkdown(source) {
   }
   flushParagraph();
   closeList();
+  flushTable();
   return out.join("");
 }

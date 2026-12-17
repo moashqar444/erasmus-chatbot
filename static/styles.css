@@ -123,6 +123,17 @@ main {
 .bubble a { color: var(--eu-blue); }
 .bubble code { background: rgba(0, 0, 0, 0.06); padding: 0 4px; border-radius: 4px; }
 .bubble hr { border: 0; border-top: 1px solid var(--border); margin: 8px 0; }
+.bubble blockquote {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--eu-yellow);
+  background: rgba(255, 204, 0, 0.1);
+  border-radius: 6px;
+}
+.table-wrap { overflow-x: auto; margin: 0 0 8px; }
+.bubble table { border-collapse: collapse; font-size: 0.92rem; min-width: 100%; }
+.bubble th, .bubble td { border: 1px solid var(--border); padding: 6px 8px; text-align: start; vertical-align: top; }
+.bubble th { background: rgba(0, 51, 153, 0.08); }
 
 .suggestions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
 .chip {
@@ -151,6 +162,7 @@ main {
   border-radius: 12px;
   padding: 10px 12px;
   max-height: 160px;
+  overflow-y: hidden;
   outline: none;
 }
 .composer textarea:focus { border-color: var(--eu-blue); }

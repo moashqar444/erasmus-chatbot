@@ -153,6 +153,7 @@ async function ask(question) {
 function autoResize() {
   els.input.style.height = "auto";
   els.input.style.height = `${Math.min(els.input.scrollHeight, 160)}px`;
+  els.input.style.overflowY = els.input.scrollHeight > 160 ? "auto" : "hidden";
 }
 
 els.form.addEventListener("submit", (e) => { e.preventDefault(); ask(els.input.value); });
