@@ -1,0 +1,1 @@
+"""Erasmus+ opportunities chatbot."""

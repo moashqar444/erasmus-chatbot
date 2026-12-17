@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Erasmus+ Guide</title>
+  <meta name="description" content="Ask about Erasmus+ opportunities in English or Arabic.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/favicon.svg" alt="" width="32" height="32">
+      <span data-i18n="brand">Erasmus+ Guide</span>
+    </div>
+    <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">العربية</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 data-i18n="title">Find your Erasmus+ opportunity</h1>
+      <p data-i18n="subtitle">Study, train, volunteer or teach in Europe. Ask anything about Erasmus+ programmes, scholarships, eligibility and deadlines.</p>
+      <ul class="features">
+        <li><strong data-i18n="f1t">Study &amp; traineeships</strong><span data-i18n="f1d">Exchange semesters and internships across Europe.</span></li>
+        <li><strong data-i18n="f2t">Erasmus Mundus</strong><span data-i18n="f2d">Fully funded joint master's scholarships.</span></li>
+        <li><strong data-i18n="f3t">Youth &amp; staff</strong><span data-i18n="f3d">Youth exchanges, DiscoverEU and staff mobility.</span></li>
+      </ul>
+    </section>
+
+    <section class="chat" aria-label="Chat">
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div id="suggestions" class="suggestions"></div>
+      <form id="chat-form" class="composer">
+        <textarea id="input" rows="1" maxlength="1000" required data-i18n-placeholder="placeholder"
+                  placeholder="Ask about Erasmus+..."></textarea>
+        <button id="send" type="submit" data-i18n="send">Send</button>
+      </form>
+      <p class="disclaimer" data-i18n="disclaimer">AI answers may be incomplete. Always confirm details in the official Erasmus+ Programme Guide.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span data-i18n="footer">Independent information assistant, not an official EU service.</span>
+    <a href="https://erasmus-plus.ec.europa.eu" target="_blank" rel="noopener">erasmus-plus.ec.europa.eu</a>
+  </footer>
+
+  <script src="/static/i18n.js"></script>
+  <script src="/static/markdown.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

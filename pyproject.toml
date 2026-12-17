@@ -1,0 +1,16 @@
+[project]
+name = "erasmus-chatbot"
+version = "0.1.0"
+description = "Bilingual (English/Arabic) chatbot website about Erasmus+ opportunities."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

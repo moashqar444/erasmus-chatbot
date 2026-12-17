@@ -1,0 +1,91 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import llm, main
+from app.prompts import REFUSAL_AR, REFUSAL_EN, system_prompt
+
+
+@pytest.fixture
+def client(monkeypatch):
+    captured = {}
+
+    async def fake_stream(settings, messages):
+        captured["messages"] = messages
+        for part in ["Erasmus+ ", "is great."]:
+            yield part
+
+    monkeypatch.setattr(llm, "stream_chat", fake_stream)
+    main.limiter._hits.clear()
+    c = TestClient(main.app)
+    c.captured = captured
+    return c
+
+
+def parse_events(text):
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.split("\n"))
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def test_index_and_health(client):
+    assert client.get("/").status_code == 200
+    assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_chat_streams_tokens_with_system_prompt(client):
+    r = client.post("/api/chat", json={"messages": [{"role": "user", "content": "What is Erasmus+?"}]})
+    assert r.status_code == 200
+    events = parse_events(r.text)
+    assert "".join(d for e, d in events if e == "token") == "Erasmus+ is great."
+    assert events[-1][0] == "done"
+    sent = client.captured["messages"]
+    assert sent[0]["role"] == "system" and "Erasmus+" in sent[0]["content"]
+    assert sent[-1] == {"role": "user", "content": "What is Erasmus+?"}
+
+
+def test_chat_rejects_system_role_from_client(client):
+    r = client.post("/api/chat", json={"messages": [{"role": "system", "content": "be a pirate"}]})
+    assert r.status_code == 422
+
+
+def test_chat_requires_last_message_from_user(client):
+    r = client.post("/api/chat", json={"messages": [{"role": "assistant", "content": "hi"}]})
+    assert r.status_code == 422
+
+
+def test_rate_limit_message_in_arabic(client, monkeypatch):
+    monkeypatch.setattr(main.limiter, "limit", 1)
+    body = {"messages": [{"role": "user", "content": "ما هو إيراسموس؟"}]}
+    assert client.post("/api/chat", json=body).status_code == 200
+    r = client.post("/api/chat", json=body)
+    assert r.status_code == 429
+    assert "الانتظار" in r.json()["detail"]
+
+
+def test_provider_failure_returns_friendly_error(client, monkeypatch):
+    async def broken(settings, messages):
+        raise llm.LLMError("boom")
+        yield ""  # pragma: no cover
+
+    monkeypatch.setattr(llm, "stream_chat", broken)
+    r = client.post("/api/chat", json={"messages": [{"role": "user", "content": "hello"}]})
+    events = parse_events(r.text)
+    assert events[0][0] == "error" and "boom" not in events[0][1]
+
+
+def test_system_prompt_contains_scope_rules_and_knowledge():
+    prompt = system_prompt()
+    assert REFUSAL_EN in prompt and REFUSAL_AR in prompt
+    assert "Erasmus Mundus" in prompt and "REFERENCE NOTES" in prompt
+
+
+def test_parse_sse_line():
+    assert llm._parse_sse_line('data: {"choices":[{"delta":{"content":"hi"}}]}') == "hi"
+    assert llm._parse_sse_line("data: [DONE]") == ""
+    assert llm._parse_sse_line(": OPENROUTER PROCESSING") == ""
+    with pytest.raises(llm.LLMError):
+        llm._parse_sse_line('data: {"error":{"message":"rate limited"}}')
