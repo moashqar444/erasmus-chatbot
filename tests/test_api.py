@@ -23,7 +23,6 @@ def client(monkeypatch):
     monkeypatch.setattr(llm, "stream_chat", fake_stream)
     monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, answer_cache_days=0))
     main.limiter._hits.clear()
-    main.daily_limiter._hits.clear()
     c = TestClient(main.app)
     c.captured = captured
     return c
@@ -126,11 +125,13 @@ def test_identical_first_question_is_served_from_cache(client, monkeypatch):
     assert main.store.conversation(conv)[-1]["model"] == "cache"
 
 
-def test_per_visitor_daily_limit(client, monkeypatch):
-    monkeypatch.setattr(main.daily_limiter, "limit", 1)
+def test_fair_use_limit_per_visitor(client, monkeypatch):
+    used = main.store.model_calls_last_24h(main.hash_client("testclient", main.settings.ip_hash_salt))
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, fair_use_per_day=used + 1))
     assert ask(client, "First Erasmus question")[0].status_code == 200
     r, _ = ask(client, "Second Erasmus question")
-    assert r.status_code == 429 and "tomorrow" in r.json()["detail"]
+    assert r.status_code == 429 and "fair-use" in r.json()["detail"]
+    assert ask(client, "zzzz")[0].status_code == 200  # local answers never count or get blocked
 
 
 def test_chat_rejects_bad_conversation_id(client):
@@ -168,6 +169,45 @@ def test_provider_failure_returns_friendly_error(client, monkeypatch):
     assert events[0][0] == "error" and "boom" not in events[0][1]
 
 
+def make_streamer(failing_models, calls):
+    async def fake_stream_models(client, settings, models, messages, meta):
+        calls.append(models)
+        if models == failing_models:
+            raise llm.QuotaExceeded("daily")
+        meta["model"], meta["cost"] = models[0], 0.001
+        yield "answer"
+
+    return fake_stream_models
+
+
+async def collect(settings, meta):
+    return [c async for c in llm.stream_chat(settings, [{"role": "user", "content": "q"}], meta)]
+
+
+def test_paid_models_are_used_only_when_free_models_fail(monkeypatch):
+    import asyncio
+
+    settings = dataclasses.replace(main.settings, llm_models=["free/a"], llm_paid_models=["paid/b"])
+    calls, meta = [], {}
+    monkeypatch.setattr(llm, "_stream_models", make_streamer(["free/a"], calls))
+    assert asyncio.run(collect(settings, meta)) == ["answer"]
+    assert calls == [["free/a"], ["paid/b"]] and meta == {"model": "paid/b", "cost": 0.001, "tier": "paid"}
+
+    calls, meta = [], {}
+    monkeypatch.setattr(llm, "_stream_models", make_streamer([], calls))
+    asyncio.run(collect(settings, meta))
+    assert calls == [["free/a"]] and meta["tier"] == "free"
+
+
+def test_error_is_raised_when_every_tier_fails(monkeypatch):
+    import asyncio
+
+    settings = dataclasses.replace(main.settings, llm_models=["free/a"], llm_paid_models=[])
+    monkeypatch.setattr(llm, "_stream_models", make_streamer(["free/a"], []))
+    with pytest.raises(llm.QuotaExceeded):
+        asyncio.run(collect(settings, {}))
+
+
 def test_system_prompt_contains_scope_rules_and_knowledge():
     prompt = system_prompt()
     assert REFUSAL_EN in prompt and REFUSAL_AR in prompt
@@ -189,7 +229,8 @@ def test_system_prompt_includes_palestine_notes_and_office_contact():
 
 def test_parse_sse_line():
     line = 'data: {"model":"m/x","choices":[{"delta":{"content":"hi"}}]}'
-    assert llm._parse_sse_line(line) == ("hi", "m/x")
+    chunk, event = llm._parse_sse_line(line)
+    assert chunk == "hi" and event["model"] == "m/x"
     assert llm._parse_sse_line("data: [DONE]") == ("", None)
     assert llm._parse_sse_line(": OPENROUTER PROCESSING") == ("", None)
     with pytest.raises(llm.LLMError):

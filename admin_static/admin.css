@@ -78,6 +78,7 @@ td.text div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: v
 .badge.answered { background: #e3ebff; color: var(--blue); }
 .badge.refused { background: #fff4c2; color: #7a5b00; }
 .badge.error { background: #fde3e6; color: var(--red); }
+.badge.paid { background: #e2f4ea; color: var(--green); }
 .nowrap { white-space: nowrap; }
 
 .drawer {

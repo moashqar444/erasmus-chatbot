@@ -22,14 +22,20 @@ class Settings:
             "nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free",
         )
     )
+    # Paid fallback, used only when the free models are unavailable (quota used up, rate limited, errors).
+    llm_paid_models: list[str] = field(
+        default_factory=lambda: _env_list(
+            "LLM_PAID_MODELS", "deepseek/deepseek-v4.1-flash,google/gemini-2.5-flash-lite"
+        )
+    )
     llm_max_tokens: int = field(default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "1200")))
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "120")))
 
     max_message_chars: int = field(default_factory=lambda: int(os.getenv("MAX_MESSAGE_CHARS", "1000")))
     max_history_turns: int = field(default_factory=lambda: int(os.getenv("MAX_HISTORY_TURNS", "8")))
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE", "6")))
-    # Per-visitor daily cap, so one visitor cannot use up the provider's shared daily quota.
-    rate_limit_per_day: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_DAY", "15")))
+    # Fair use: model-answered questions per visitor (IP) in any 24 hours. Cached/local answers don't count.
+    fair_use_per_day: int = field(default_factory=lambda: int(os.getenv("FAIR_USE_PER_DAY", "20")))
     # Reuse a stored answer for an identical first question asked within this many days (0 = off).
     answer_cache_days: int = field(default_factory=lambda: int(os.getenv("ANSWER_CACHE_DAYS", "7")))
 

@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS messages (
     client_hash     TEXT,
     rating          INTEGER,                   -- 1 helpful, -1 not helpful, NULL none
     question_key    TEXT,                      -- normalised question (answer cache)
-    is_first        INTEGER NOT NULL DEFAULT 0 -- 1 = first question of its conversation
+    is_first        INTEGER NOT NULL DEFAULT 0, -- 1 = first question of its conversation
+    tier            TEXT,                      -- "free" | "paid" | NULL (cache/local/error)
+    cost_usd        REAL                       -- provider-reported cost of the answer
 );
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
@@ -36,7 +38,10 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id
 MIGRATIONS = {
     "question_key": "ALTER TABLE messages ADD COLUMN question_key TEXT",
     "is_first": "ALTER TABLE messages ADD COLUMN is_first INTEGER NOT NULL DEFAULT 0",
+    "tier": "ALTER TABLE messages ADD COLUMN tier TEXT",
+    "cost_usd": "ALTER TABLE messages ADD COLUMN cost_usd REAL",
 }
+NO_MODEL_CALL = ("cache", "local")
 
 STATUSES = ("answered", "refused", "error")
 
@@ -97,7 +102,7 @@ class ChatStore:
         missing = [name for name in MIGRATIONS if name not in columns]
         for name in missing:
             db.execute(MIGRATIONS[name])
-        if missing:  # backfill rows logged before these columns existed
+        if {"question_key", "is_first"} & set(missing):  # backfill rows logged before these columns existed
             for row in db.execute("SELECT id, question FROM messages").fetchall():
                 db.execute(
                     "UPDATE messages SET question_key = ? WHERE id = ?",
@@ -107,6 +112,7 @@ class ChatStore:
                 "UPDATE messages SET is_first = 1 WHERE id IN (SELECT MIN(id) FROM messages GROUP BY conversation_id)"
             )
         db.execute("CREATE INDEX IF NOT EXISTS idx_messages_cache ON messages(question_key, is_first, status)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_messages_client ON messages(client_hash, created_at)")
 
     @contextmanager
     def _connect(self):
@@ -132,11 +138,14 @@ class ChatStore:
         latency_ms: int,
         client_hash: str,
         is_first: bool = False,
+        tier: str | None = None,
+        cost_usd: float | None = None,
     ) -> int:
         with self._connect() as db:
             cur = db.execute(
                 "INSERT INTO messages (conversation_id, created_at, lang, question, answer, status, model,"
-                " latency_ms, client_hash, question_key, is_first) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " latency_ms, client_hash, question_key, is_first, tier, cost_usd)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     conversation_id,
                     datetime.now(UTC).isoformat(timespec="seconds"),
@@ -149,9 +158,21 @@ class ChatStore:
                     client_hash,
                     normalize_question(question),
                     int(is_first),
+                    tier,
+                    cost_usd,
                 ),
             )
             return int(cur.lastrowid)
+
+    def model_calls_last_24h(self, client_hash: str) -> int:
+        """Questions this visitor sent to the model in the last 24 hours (fair-use counter)."""
+        since = (datetime.now(UTC) - timedelta(days=1)).isoformat(timespec="seconds")
+        with self._connect() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM messages WHERE client_hash = ? AND created_at >= ? AND status != 'error'"
+                " AND COALESCE(model, '') NOT IN (?, ?)",
+                (client_hash, since, *NO_MODEL_CALL),
+            ).fetchone()[0]
 
     def cached_answer(self, question_key: str, max_age_days: int) -> str | None:
         """Latest good answer to the same first question (never one rated "not helpful")."""
@@ -192,6 +213,9 @@ class ChatStore:
                            SUM(lang = 'en') AS english,
                            SUM(rating = 1) AS helpful,
                            SUM(rating = -1) AS not_helpful,
+                           SUM(tier = 'paid') AS paid,
+                           ROUND(COALESCE(SUM(cost_usd), 0), 4) AS cost_usd,
+                           SUM(model IN ('cache', 'local')) AS saved,
                            CAST(AVG(CASE WHEN status != 'error' THEN latency_ms END) AS INTEGER) AS avg_latency_ms
                     FROM messages{where}""",
                 params,
@@ -219,7 +243,7 @@ class ChatStore:
             total = db.execute(f"SELECT COUNT(*) FROM messages{where}", params).fetchone()[0]
             rows = db.execute(
                 f"""SELECT id, conversation_id, created_at, lang, question, answer, status, model,
-                           latency_ms, rating
+                           latency_ms, rating, tier, cost_usd
                     FROM messages{where} ORDER BY id DESC LIMIT ? OFFSET ?""",
                 [*params, limit, offset],
             ).fetchall()
@@ -228,7 +252,7 @@ class ChatStore:
     def conversation(self, conversation_id: str) -> list[dict[str, Any]]:
         with self._connect() as db:
             rows = db.execute(
-                """SELECT id, created_at, lang, question, answer, status, model, latency_ms, rating
+                """SELECT id, created_at, lang, question, answer, status, model, latency_ms, rating, tier, cost_usd
                    FROM messages WHERE conversation_id = ? ORDER BY id""",
                 (conversation_id,),
             ).fetchall()
@@ -238,7 +262,7 @@ class ChatStore:
         where, params = filters.where()
         with self._connect() as db:
             yield from db.execute(
-                f"""SELECT id, created_at, conversation_id, lang, status, rating, model, latency_ms,
-                           question, answer FROM messages{where} ORDER BY id""",
+                f"""SELECT id, created_at, conversation_id, lang, status, rating, model, tier, cost_usd,
+                           latency_ms, question, answer FROM messages{where} ORDER BY id""",
                 params,
             ).fetchall()

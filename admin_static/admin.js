@@ -39,6 +39,8 @@ function renderKpis(t) {
     ["Refused (off-topic)", t.refused, pct(t.refused, t.questions), t.refused > 0],
     ["Errors", t.errors, pct(t.errors, t.questions), t.errors > 0],
     ["Feedback", `👍 ${t.helpful} · 👎 ${t.not_helpful}`, pct(t.helpful, t.helpful + t.not_helpful) + " helpful"],
+    ["Paid fallback", t.paid, `$${Number(t.cost_usd).toFixed(4)} spent`],
+    ["Saved model calls", t.saved, "cache + local answers"],
     ["Avg response time", secs(t.avg_latency_ms), "successful answers"],
     ["Languages", `AR ${t.arabic} · EN ${t.english}`, pct(t.arabic, t.questions) + " Arabic"],
   ];
@@ -73,7 +75,7 @@ function renderRows(items) {
     `<tr data-conv="${escapeText(m.conversation_id)}">` +
     `<td class="nowrap">${fmtTime.format(new Date(m.created_at))}</td>` +
     `<td>${m.lang.toUpperCase()}</td>` +
-    `<td><span class="badge ${m.status}">${m.status}</span></td>` +
+    `<td><span class="badge ${m.status}">${m.status}</span>${m.tier === "paid" ? ' <span class="badge paid">paid</span>' : ""}</td>` +
     `<td>${RATING[m.rating] || ""}</td>` +
     `<td class="text" dir="auto"><div>${escapeText(m.question)}</div></td>` +
     `<td class="text" dir="auto"><div>${escapeText(m.answer)}</div></td>` +
@@ -112,7 +114,9 @@ async function openConversation(id) {
     `<div class="a" dir="auto">${m.answer ? renderMarkdown(m.answer) : "<em>(no answer)</em>"}</div>` +
     `<div class="meta"><span>${fmtTime.format(new Date(m.created_at))}</span>` +
     `<span class="badge ${m.status}">${m.status}</span><span>${RATING[m.rating] || ""}</span>` +
-    `<span>${secs(m.latency_ms)}</span><span>${escapeText(m.model || "")}</span></div></div>`).join("");
+    `<span>${secs(m.latency_ms)}</span><span>${escapeText(m.model || "")}</span>` +
+    `${m.tier === "paid" ? `<span class="badge paid">paid $${Number(m.cost_usd || 0).toFixed(5)}</span>` : ""}` +
+    `</div></div>`).join("");
   $("drawer").hidden = false;
 }
 

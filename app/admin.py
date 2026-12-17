@@ -65,6 +65,8 @@ EXPORT_COLUMNS = [
     "status",
     "rating",
     "model",
+    "tier",
+    "cost_usd",
     "latency_ms",
     "question",
     "answer",

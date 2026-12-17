@@ -97,6 +97,47 @@ def test_migration_adds_columns_to_old_database(tmp_path):
     assert store.cached_answer("old question", 7) == "Old answer"
 
 
+def test_fair_use_counter_ignores_cache_local_and_errors(tmp_path):
+    store = ChatStore(tmp_path / "chat.db")
+    for model, status in [
+        ("m", "answered"),
+        ("m", "refused"),
+        ("cache", "answered"),
+        ("local", "refused"),
+        (None, "error"),
+    ]:
+        store.log_exchange(
+            conversation_id="c",
+            lang="en",
+            question="q",
+            answer="a",
+            status=status,
+            model=model,
+            latency_ms=1,
+            client_hash="visitor",
+        )
+    assert store.model_calls_last_24h("visitor") == 2
+    assert store.model_calls_last_24h("someone-else") == 0
+
+
+def test_paid_stats(tmp_path):
+    store = ChatStore(tmp_path / "chat.db")
+    store.log_exchange(
+        conversation_id="c",
+        lang="en",
+        question="q",
+        answer="a",
+        status="answered",
+        model="deepseek",
+        latency_ms=1,
+        client_hash="h",
+        tier="paid",
+        cost_usd=0.00123,
+    )
+    totals = store.stats(Filters())["totals"]
+    assert totals["paid"] == 1 and totals["cost_usd"] == 0.0012
+
+
 def test_hash_client_is_stable_and_not_the_ip():
     assert hash_client("1.2.3.4", "s") == hash_client("1.2.3.4", "s")
     assert "1.2.3.4" not in hash_client("1.2.3.4", "s")

@@ -32,11 +32,15 @@ cover), **Not helpful** (answers to fix in `app/knowledge/`), and **Error** (pro
 
 ## Saving provider quota
 
-Free model tiers have a small daily request quota shared by all visitors, so the app avoids model calls when
-it can: meaningless input ("ttttt", "???") gets the refusal locally, an identical first question (e.g. the
+Models are tried in two tiers: the free models first and, only if they are unavailable before any text was
+produced (daily quota used up, upstream rate limit, provider error), the paid fallback models. The dashboard
+shows how many answers came from the paid tier and the provider-reported cost. Cap spending with a credit
+limit on the API key (OpenRouter key settings).
+
+The app also avoids model calls when it can: meaningless input ("ttttt", "???") gets the refusal locally, an identical first question (e.g. the
 suggestion chips) is answered from the stored answer of the last 7 days unless it was rated 👎, and each
-visitor has a daily cap. When the provider's daily quota is used up, visitors see a clear "back after 02:00"
-message instead of a generic error. In the dashboard these answers show the model `local` or `cache`.
+visitor has a fair-use cap per 24 hours. If every model tier fails because of quota, visitors see a clear
+"back after 02:00" message instead of a generic error. In the dashboard these answers show the model `local` or `cache`.
 
 ## Project layout
 
@@ -86,7 +90,8 @@ Tests and lint:
 | `MAX_MESSAGE_CHARS` | `1000` | Max characters per message |
 | `MAX_HISTORY_TURNS` | `8` | Conversation turns sent to the model |
 | `RATE_LIMIT_PER_MINUTE` | `6` | Chat requests per client IP per minute |
-| `RATE_LIMIT_PER_DAY` | `15` | Model calls per client IP per day (in memory, resets on restart) |
+| `LLM_PAID_MODELS` | DeepSeek V4.1 Flash, Gemini 2.5 Flash-Lite | Paid fallback when the free models are unavailable |
+| `FAIR_USE_PER_DAY` | `20` | Model-answered questions per visitor IP in any 24 h (counted from the log, survives restarts) |
 | `ANSWER_CACHE_DAYS` | `7` | Serve a stored answer for an identical first question (0 = off) |
 | `SITE_URL` | `http://localhost:8000` | Sent to OpenRouter as the referer |
 | `DB_PATH` | `data/chat.db` | SQLite conversation log (prod: `/var/lib/erasmus-bot/chat.db`) |

@@ -1,4 +1,8 @@
-"""Minimal streaming client for any OpenAI-compatible chat completions API."""
+"""Minimal streaming client for any OpenAI-compatible chat completions API.
+
+Models are tried in tiers: the free models first, then - if they are unavailable (daily quota used up,
+upstream rate limit, provider error) before any text was produced - the paid fallback models.
+"""
 
 from __future__ import annotations
 
@@ -24,17 +28,44 @@ class QuotaExceeded(LLMError):
 async def stream_chat(
     settings: Settings, messages: list[dict[str, str]], meta: dict | None = None
 ) -> AsyncIterator[str]:
-    """Yield text chunks of the assistant reply; ``meta["model"]`` is set to the model that answered."""
+    """Yield text chunks of the assistant reply.
+
+    ``meta`` is filled with ``model`` (the model that answered), ``tier`` ("free"/"paid") and, when the
+    provider reports it, ``cost`` in USD.
+    """
+    meta = {} if meta is None else meta
+    tiers = [("free", settings.llm_models), ("paid", settings.llm_paid_models)]
+    tiers = [(name, models) for name, models in tiers if models]
+
+    async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
+        for index, (tier, models) in enumerate(tiers):
+            has_fallback = index < len(tiers) - 1
+            produced = False
+            try:
+                async for chunk in _stream_models(client, settings, models, messages, meta):
+                    produced = True
+                    yield chunk
+                meta["tier"] = tier
+                return
+            except LLMError as exc:
+                if produced or not has_fallback:
+                    raise
+                log.warning("%s models unavailable (%s); falling back to paid models", tier, exc)
+
+
+async def _stream_models(
+    client: httpx.AsyncClient, settings: Settings, models: list[str], messages: list[dict[str, str]], meta: dict
+) -> AsyncIterator[str]:
     payload: dict = {
-        "model": settings.llm_models[0],
+        "model": models[0],
         "messages": messages,
         "max_tokens": settings.llm_max_tokens,
         "temperature": 0.3,
         "stream": True,
+        "usage": {"include": True},  # OpenRouter: report the cost in the final chunk
     }
-    if len(settings.llm_models) > 1:
-        payload["models"] = settings.llm_models  # OpenRouter fallback routing
-
+    if len(models) > 1:
+        payload["models"] = models  # OpenRouter fallback routing within the tier
     headers = {
         "Authorization": f"Bearer {settings.llm_api_key}",
         "HTTP-Referer": settings.site_url,
@@ -42,10 +73,7 @@ async def stream_chat(
     }
     url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
 
-    async with (
-        httpx.AsyncClient(timeout=settings.llm_timeout_s) as client,
-        client.stream("POST", url, json=payload, headers=headers) as resp,
-    ):
+    async with client.stream("POST", url, json=payload, headers=headers) as resp:
         if resp.status_code != 200:
             body = (await resp.aread())[:300]
             log.warning("LLM HTTP %s: %s", resp.status_code, body)
@@ -53,15 +81,19 @@ async def stream_chat(
                 raise QuotaExceeded("daily provider quota used up")
             raise LLMError(f"upstream status {resp.status_code}")
         async for line in resp.aiter_lines():
-            chunk, model = _parse_sse_line(line)
-            if model and meta is not None:
-                meta.setdefault("model", model)
+            chunk, event = _parse_sse_line(line)
+            if event:
+                if event.get("model"):
+                    meta["model"] = event["model"]
+                cost = (event.get("usage") or {}).get("cost")
+                if cost is not None:
+                    meta["cost"] = float(cost)
             if chunk:
                 yield chunk
 
 
-def _parse_sse_line(line: str) -> tuple[str, str | None]:
-    """Return (content delta, model name) from one SSE line; ("", None) when there is nothing."""
+def _parse_sse_line(line: str) -> tuple[str, dict | None]:
+    """Return (content delta, parsed event) from one SSE line; ("", None) when there is nothing."""
     if not line.startswith("data:"):
         return "", None
     data = line[5:].strip()
@@ -74,4 +106,4 @@ def _parse_sse_line(line: str) -> tuple[str, str | None]:
     if "error" in event:
         raise LLMError(str(event["error"])[:300])
     choices = event.get("choices") or [{}]
-    return (choices[0].get("delta") or {}).get("content") or "", event.get("model")
+    return (choices[0].get("delta") or {}).get("content") or "", event

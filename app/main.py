@@ -29,7 +29,6 @@ log = logging.getLogger("erasmus")
 
 settings = get_settings()
 limiter = RateLimiter(settings.rate_limit_per_minute)
-daily_limiter = RateLimiter(settings.rate_limit_per_day, window_s=86400)
 store = ChatStore(settings.db_path)
 
 app = FastAPI(
@@ -58,15 +57,15 @@ ERRORS = {
     "en": {
         "busy": "The assistant is busy right now. Please try again in a minute.",
         "rate": "You're sending messages too quickly. Please wait a moment.",
-        "daily": "You've reached today's question limit. Please come back tomorrow, or email "
-        "erasmus.palestine@gmail.com.",
+        "daily": "You've reached the fair-use limit of questions for today. Please come back tomorrow, "
+        "or email erasmus.palestine@gmail.com.",
         "quota": "The assistant has reached its daily limit and will be back after 02:00 (Palestine time). "
         "Meanwhile you can email erasmus.palestine@gmail.com.",
     },
     "ar": {
         "busy": "المساعد مشغول حاليًا. يرجى المحاولة مرة أخرى بعد دقيقة.",
         "rate": "أنت ترسل الرسائل بسرعة كبيرة. يرجى الانتظار قليلًا.",
-        "daily": "لقد وصلت إلى الحد اليومي للأسئلة. يرجى العودة غدًا أو مراسلة erasmus.palestine@gmail.com.",
+        "daily": "لقد وصلت إلى الحد اليومي للاستخدام العادل. يرجى العودة غدًا أو مراسلة erasmus.palestine@gmail.com.",
         "quota": "وصل المساعد إلى حده اليومي وسيعود بعد الساعة 02:00 بتوقيت فلسطين. "
         "يمكنك في الأثناء مراسلة erasmus.palestine@gmail.com.",
     },
@@ -112,6 +111,7 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
         raise HTTPException(status_code=429, detail=ERRORS[lang]["rate"])
 
     is_first = sum(m["role"] == "user" for m in history) == 1
+    client_hash = hash_client(ip, settings.ip_hash_salt)
     meta: dict = {}
     if not has_meaningful_text(question):
         source, meta["model"] = replay(REFUSALS[lang]), "local"
@@ -119,7 +119,7 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
         cached := await asyncio.to_thread(store.cached_answer, normalize_question(question), settings.answer_cache_days)
     ):
         source, meta["model"] = replay(cached), "cache"
-    elif not daily_limiter.allow(ip):
+    elif await asyncio.to_thread(store.model_calls_last_24h, client_hash) >= settings.fair_use_per_day:
         raise HTTPException(status_code=429, detail=ERRORS[lang]["daily"])
     else:
         source = llm.stream_chat(settings, [{"role": "system", "content": system_prompt()}, *history], meta)
@@ -153,8 +153,10 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
                 status=status,
                 model=meta.get("model"),
                 latency_ms=int((time.monotonic() - started) * 1000),
-                client_hash=hash_client(ip, settings.ip_hash_salt),
+                client_hash=client_hash,
                 is_first=is_first,
+                tier=meta.get("tier"),
+                cost_usd=meta.get("cost"),
             )
             yield sse("meta", {"message_id": message_id})
         except Exception:  # noqa: BLE001 - logging must never break the chat
