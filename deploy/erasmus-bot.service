@@ -16,6 +16,9 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadOnlyPaths=/opt/erasmus-chatbot
+# Conversation log at /var/lib/erasmus-bot/chat.db (shared with erasmus-admin)
+StateDirectory=erasmus-bot
+StateDirectoryMode=0750
 
 [Install]
 WantedBy=multi-user.target

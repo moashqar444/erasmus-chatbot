@@ -17,8 +17,10 @@ class LLMError(RuntimeError):
     """Raised when the upstream model provider fails."""
 
 
-async def stream_chat(settings: Settings, messages: list[dict[str, str]]) -> AsyncIterator[str]:
-    """Yield text chunks of the assistant reply."""
+async def stream_chat(
+    settings: Settings, messages: list[dict[str, str]], meta: dict | None = None
+) -> AsyncIterator[str]:
+    """Yield text chunks of the assistant reply; ``meta["model"]`` is set to the model that answered."""
     payload: dict = {
         "model": settings.llm_models[0],
         "messages": messages,
@@ -45,23 +47,25 @@ async def stream_chat(settings: Settings, messages: list[dict[str, str]]) -> Asy
             log.warning("LLM HTTP %s: %s", resp.status_code, body)
             raise LLMError(f"upstream status {resp.status_code}")
         async for line in resp.aiter_lines():
-            chunk = _parse_sse_line(line)
+            chunk, model = _parse_sse_line(line)
+            if model and meta is not None:
+                meta.setdefault("model", model)
             if chunk:
                 yield chunk
 
 
-def _parse_sse_line(line: str) -> str:
-    """Extract the content delta from one SSE line ("" when there is none)."""
+def _parse_sse_line(line: str) -> tuple[str, str | None]:
+    """Return (content delta, model name) from one SSE line; ("", None) when there is nothing."""
     if not line.startswith("data:"):
-        return ""
+        return "", None
     data = line[5:].strip()
     if not data or data == "[DONE]":
-        return ""
+        return "", None
     try:
         event = json.loads(data)
     except json.JSONDecodeError:
-        return ""
+        return "", None
     if "error" in event:
         raise LLMError(str(event["error"])[:300])
     choices = event.get("choices") or [{}]
-    return (choices[0].get("delta") or {}).get("content") or ""
+    return (choices[0].get("delta") or {}).get("content") or "", event.get("model")

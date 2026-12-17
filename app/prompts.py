@@ -65,6 +65,19 @@ def load_knowledge(directory: Path = KNOWLEDGE_DIR) -> str:
     return "\n\n".join(path.read_text(encoding="utf-8").strip() for path in sorted(directory.glob("*.md")))
 
 
+_REFUSAL_MARKERS = (
+    "only help with questions about erasmus",
+    "only assist with questions about erasmus",
+    "يمكنني فقط المساعدة في الأسئلة المتعلقة",
+)
+
+
+def is_refusal(answer: str) -> bool:
+    """True when the reply is a short out-of-scope refusal (exact or lightly paraphrased)."""
+    text = answer.strip().lower()
+    return len(text) < 400 and any(marker in text for marker in _REFUSAL_MARKERS)
+
+
 @lru_cache
 def system_prompt() -> str:
     return f"{_RULES}\n--- REFERENCE NOTES ---\n{load_knowledge()}"

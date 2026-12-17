@@ -1,0 +1,23 @@
+[Unit]
+Description=Erasmus+ Assistant admin dashboard
+After=network-online.target erasmus-bot.service
+Wants=network-online.target
+
+[Service]
+User=erasmus
+Group=erasmus
+WorkingDirectory=/opt/erasmus-chatbot
+EnvironmentFile=/opt/erasmus-chatbot/.env
+ExecStart=/opt/erasmus-chatbot/.venv/bin/uvicorn app.admin:app --host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/erasmus-chatbot
+StateDirectory=erasmus-bot
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

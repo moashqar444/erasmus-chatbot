@@ -9,6 +9,20 @@ youth exchanges, eligibility, deadlines and how to apply. Off-topic questions ar
 - **LLM:** any OpenAI-compatible API (default: OpenRouter free models with automatic fallback).
 - **Grounding:** curated reference notes in `app/knowledge/*.md` (general programme + Palestine), injected into the system prompt.
 
+## Conversation monitor (admin dashboard)
+
+Every question/answer is stored in SQLite (`DB_PATH`, default `/var/lib/erasmus-bot/chat.db`) with its
+language, status (`answered`, `refused` = off-topic, `error`), the model that answered, response time and the
+visitor's 👍/👎 feedback. Visitor IPs are never stored, only a salted hash (to count unique visitors).
+
+The dashboard is a **separate app** (`app/admin.py`, port 8001, own systemd unit), so the public site has no
+admin routes at all. Every page and API call requires HTTP Basic auth (`ADMIN_USER` / `ADMIN_PASSWORD`).
+It shows KPIs, questions per day, models used, a searchable/filterable list of questions, the full
+conversation for any question, and a CSV export (Excel-friendly, Arabic-safe).
+
+Use it to find what to improve: filter **Refused** (in-scope questions wrongly refused, or new topics to
+cover), **Not helpful** (answers to fix in `app/knowledge/`), and **Error** (provider/quota problems).
+
 ## How the scope is enforced
 
 1. A strict system prompt (`app/prompts.py`) limits the assistant to Erasmus+ topics, defines the
@@ -20,13 +34,16 @@ youth exchanges, eligibility, deadlines and how to apply. Off-topic questions ar
 
 ```
 app/
-  main.py          FastAPI app: routes, request validation, SSE streaming
+  main.py          public chat app: routes, validation, SSE streaming, logging, feedback
+  admin.py         admin dashboard app (Basic auth): stats, messages, conversations, CSV export
+  storage.py       SQLite conversation log
   config.py        settings from environment variables
   llm.py           streaming client for OpenAI-compatible chat APIs
   prompts.py       system prompt + refusal messages
   guard.py         language detection, input cleaning, history trimming, rate limiting
   knowledge/       reference notes, one Markdown file per topic (all *.md are loaded)
-static/            index.html, styles.css, i18n.js, markdown.js, app.js
+static/            index.html, styles.css, i18n.js, markdown.js, app.js (public site)
+admin_static/      dashboard page, styles and script
 deploy/            systemd unit + install script
 tests/             pytest suite (no network needed)
 ```
@@ -38,8 +55,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env        # set LLM_API_KEY
 set -a; . ./.env; set +a
-.venv/bin/uvicorn app.main:app --reload
-# open http://localhost:8000
+.venv/bin/uvicorn app.main:app --reload                 # chat: http://localhost:8000
+.venv/bin/uvicorn app.admin:app --port 8001 --reload    # dashboard: http://localhost:8001
 ```
 
 Tests and lint:
@@ -62,11 +79,14 @@ Tests and lint:
 | `MAX_HISTORY_TURNS` | `8` | Conversation turns sent to the model |
 | `RATE_LIMIT_PER_MINUTE` | `6` | Chat requests per client IP per minute |
 | `SITE_URL` | `http://localhost:8000` | Sent to OpenRouter as the referer |
+| `DB_PATH` | `data/chat.db` | SQLite conversation log (prod: `/var/lib/erasmus-bot/chat.db`) |
+| `IP_HASH_SALT` | – | Salt for pseudonymous visitor ids |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / – | Dashboard login; dashboard returns 503 without a password |
 
 ## Deploy (Debian/Ubuntu + Tailscale Funnel)
 
 ```bash
-sudo bash deploy/install.sh                 # installs to /opt/erasmus-chatbot, creates the systemd service
+sudo bash deploy/install.sh                 # installs to /opt/erasmus-chatbot, creates erasmus-bot + erasmus-admin
 sudo nano /opt/erasmus-chatbot/.env          # set LLM_API_KEY
 sudo systemctl restart erasmus-bot
 
@@ -74,6 +94,7 @@ sudo systemctl restart erasmus-bot
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up --hostname=erasmus
 sudo tailscale funnel --bg --https=443 http://127.0.0.1:8000
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8001   # admin dashboard (password protected)
 ```
 
 The app listens on `127.0.0.1:8000` only; Tailscale terminates TLS and forwards the client IP,

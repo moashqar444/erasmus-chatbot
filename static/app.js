@@ -15,6 +15,7 @@ const state = {
   lang: localStorage.getItem("lang") || ((navigator.language || "").startsWith("ar") ? "ar" : "en"),
   history: [],
   busy: false,
+  conversationId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`,
 };
 
 const t = (key) => I18N[state.lang][key];
@@ -60,6 +61,30 @@ function setBubbleText(bubble, role, text) {
   if (role === "user") bubble.textContent = text;
   else bubble.innerHTML = renderMarkdown(text);
   bubble.dir = ARABIC.test(text) ? "rtl" : "auto";
+}
+
+function addFeedback(bubble, messageId) {
+  const bar = document.createElement("div");
+  bar.className = "feedback";
+  for (const [rating, icon, label] of [[1, "👍", "helpful"], [-1, "👎", "notHelpful"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = icon;
+    button.title = t(label);
+    button.setAttribute("aria-label", t(label));
+    button.addEventListener("click", async () => {
+      bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      button.classList.add("chosen");
+      await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_id: messageId, conversation_id: state.conversationId, rating }),
+      }).catch(() => {});
+    });
+    bar.appendChild(button);
+  }
+  bubble.after(bar);
+  scrollToEnd();
 }
 
 function scrollToEnd() {
@@ -112,12 +137,13 @@ async function ask(question) {
   bubble.textContent = t("thinking");
   let answer = "";
   let failed = false;
+  let messageId = null;
 
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: state.history }),
+      body: JSON.stringify({ messages: state.history, conversation_id: state.conversationId }),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
@@ -129,6 +155,8 @@ async function ask(question) {
         bubble.classList.remove("pending");
         setBubbleText(bubble, "assistant", answer);
         scrollToEnd();
+      } else if (event === "meta") {
+        messageId = data.message_id;
       } else if (event === "error") {
         failed = true;
         bubble.classList.remove("pending");
@@ -145,7 +173,10 @@ async function ask(question) {
   }
 
   if (failed || !answer) state.history.pop();  // let the user retry the same question
-  else state.history.push({ role: "assistant", content: answer });
+  else {
+    state.history.push({ role: "assistant", content: answer });
+    if (messageId) addFeedback(bubble, messageId);
+  }
   setBusy(false);
   els.input.focus();
 }

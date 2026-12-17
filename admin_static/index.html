@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Conversation monitor | Erasmus+ Assistant</title>
+  <link rel="icon" href="/shared/favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <img src="/shared/neo-logo.jpg" alt="National Erasmus+ Office Palestine" height="44">
+    <div>
+      <h1>Conversation monitor</h1>
+      <p class="muted">Erasmus+ Assistant &middot; times in Gaza time (Asia/Gaza)</p>
+    </div>
+  </header>
+
+  <form id="filters" class="filters">
+    <label>From <input type="date" name="date_from"></label>
+    <label>To <input type="date" name="date_to"></label>
+    <label>Language
+      <select name="lang"><option value="">All</option><option value="ar">Arabic</option><option value="en">English</option></select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">All</option><option value="answered">Answered</option>
+        <option value="refused">Refused (off-topic)</option><option value="error">Error</option>
+      </select>
+    </label>
+    <label>Feedback
+      <select name="rating">
+        <option value="">All</option><option value="up">Helpful</option>
+        <option value="down">Not helpful</option><option value="none">No feedback</option>
+      </select>
+    </label>
+    <label class="grow">Search <input type="search" name="q" placeholder="Words in question or answer"></label>
+    <button type="submit">Apply</button>
+    <button type="button" id="reset" class="secondary">Reset</button>
+    <a id="export" class="button secondary" href="/api/export.csv">Export CSV</a>
+  </form>
+
+  <section id="kpis" class="kpis"></section>
+
+  <section class="panels">
+    <div class="card">
+      <h2>Questions per day</h2>
+      <div id="chart" class="chart"></div>
+      <div class="legend"><span class="sw answered"></span>Answered <span class="sw refused"></span>Refused <span class="sw error"></span>Error</div>
+    </div>
+    <div class="card">
+      <h2>Models used</h2>
+      <ul id="models" class="models"></ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="table-head">
+      <h2>Questions <span id="count" class="muted"></span></h2>
+      <div class="pager"><button id="prev" class="secondary">&larr;</button><span id="page"></span><button id="next" class="secondary">&rarr;</button></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Time</th><th>Lang</th><th>Status</th><th>Feedback</th><th>Question</th><th>Answer</th><th>Speed</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside id="drawer" class="drawer" hidden>
+    <div class="drawer-head">
+      <h2>Conversation</h2>
+      <button id="close" class="secondary" aria-label="Close">&times;</button>
+    </div>
+    <p id="conv-id" class="muted mono"></p>
+    <div id="conversation"></div>
+  </aside>
+
+  <script src="/shared/markdown.js"></script>
+  <script src="/assets/admin.js"></script>
+</body>
+</html>

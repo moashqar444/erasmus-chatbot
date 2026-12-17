@@ -31,6 +31,12 @@ class Settings:
 
     site_url: str = field(default_factory=lambda: os.getenv("SITE_URL", "http://localhost:8000"))
 
+    # Conversation log (SQLite) shared by the chat site and the admin dashboard.
+    db_path: str = field(default_factory=lambda: os.getenv("DB_PATH", "data/chat.db"))
+    ip_hash_salt: str = field(default_factory=lambda: os.getenv("IP_HASH_SALT", ""))
+    admin_user: str = field(default_factory=lambda: os.getenv("ADMIN_USER", "admin"))
+    admin_password: str = field(default_factory=lambda: os.getenv("ADMIN_PASSWORD", ""))
+
 
 @lru_cache
 def get_settings() -> Settings:

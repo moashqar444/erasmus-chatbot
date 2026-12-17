@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Literal
@@ -16,15 +18,18 @@ from pydantic import BaseModel, Field
 from app import llm
 from app.config import get_settings
 from app.guard import RateLimiter, clean_text, detect_language, trim_history
-from app.prompts import system_prompt
+from app.prompts import is_refusal, system_prompt
+from app.storage import ChatStore, hash_client
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+UUID_PATTERN = r"^[0-9a-fA-F-]{8,64}$"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("erasmus")
 
 settings = get_settings()
 limiter = RateLimiter(settings.rate_limit_per_minute)
+store = ChatStore(settings.db_path)
 
 app = FastAPI(
     title="Erasmus+ Assistant - National Erasmus+ Office Palestine", docs_url=None, redoc_url=None, openapi_url=None
@@ -39,6 +44,13 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=40)
+    conversation_id: str = Field(default="unknown", pattern=UUID_PATTERN + "|^unknown$")
+
+
+class FeedbackRequest(BaseModel):
+    message_id: int
+    conversation_id: str = Field(pattern=UUID_PATTERN)
+    rating: Literal[1, -1]
 
 
 ERRORS = {
@@ -58,7 +70,7 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def sse(event: str, data: str) -> str:
+def sse(event: str, data: object) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
@@ -79,19 +91,45 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     if not history or history[-1]["role"] != "user":
         raise HTTPException(status_code=422, detail="Last message must be from the user.")
 
-    lang = detect_language(history[-1]["content"])
-    if not limiter.allow(client_ip(request)):
+    question = history[-1]["content"]
+    lang = detect_language(question)
+    ip = client_ip(request)
+    if not limiter.allow(ip):
         raise HTTPException(status_code=429, detail=ERRORS[lang]["rate"])
 
     messages = [{"role": "system", "content": system_prompt()}, *history]
 
     async def events() -> AsyncIterator[str]:
+        started = time.monotonic()
+        meta: dict = {}
+        parts: list[str] = []
+        status = "answered"
         try:
-            async for chunk in llm.stream_chat(settings, messages):
+            async for chunk in llm.stream_chat(settings, messages, meta):
+                parts.append(chunk)
                 yield sse("token", chunk)
         except Exception:  # noqa: BLE001 - never leak provider errors to the browser
             log.exception("chat failed")
+            status = "error"
             yield sse("error", ERRORS[lang]["busy"])
+        answer = "".join(parts)
+        if status == "answered" and is_refusal(answer):
+            status = "refused"
+        try:
+            message_id = await asyncio.to_thread(
+                store.log_exchange,
+                conversation_id=body.conversation_id,
+                lang=lang,
+                question=question,
+                answer=answer,
+                status=status,
+                model=meta.get("model"),
+                latency_ms=int((time.monotonic() - started) * 1000),
+                client_hash=hash_client(ip, settings.ip_hash_salt),
+            )
+            yield sse("meta", {"message_id": message_id})
+        except Exception:  # noqa: BLE001 - logging must never break the chat
+            log.exception("could not store exchange")
         yield sse("done", "")
 
     return StreamingResponse(
@@ -99,3 +137,9 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.post("/api/feedback", status_code=204)
+async def feedback(body: FeedbackRequest) -> None:
+    if not await asyncio.to_thread(store.set_rating, body.message_id, body.conversation_id, body.rating):
+        raise HTTPException(status_code=404, detail="Message not found.")
