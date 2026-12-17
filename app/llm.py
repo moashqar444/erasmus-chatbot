@@ -32,7 +32,7 @@ async def stream_chat(settings: Settings, messages: list[dict[str, str]]) -> Asy
     headers = {
         "Authorization": f"Bearer {settings.llm_api_key}",
         "HTTP-Referer": settings.site_url,
-        "X-Title": "Erasmus+ Guide",
+        "X-Title": "Erasmus+ Assistant - National Erasmus+ Office Palestine",
     }
     url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
 

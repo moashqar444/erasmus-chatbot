@@ -1,7 +1,7 @@
-# Erasmus+ Guide
+# Erasmus+ Assistant - National Erasmus+ Office Palestine
 
-A small bilingual (English / العربية) website with a chatbot that answers questions about
-**Erasmus+ opportunities** only: exchange semesters, traineeships, Erasmus Mundus scholarships,
+A bilingual (English / العربية) website for the **National Erasmus+ Office Palestine** with a chatbot that
+answers questions about **Erasmus+ opportunities** only: exchange semesters, traineeships, Erasmus Mundus scholarships,
 youth exchanges, eligibility, deadlines and how to apply. Off-topic questions are politely refused.
 
 - **Backend:** FastAPI, streaming responses over Server-Sent Events.
@@ -88,5 +88,7 @@ the service. Keep it factual and concise; it is sent with every request.
 
 ## Disclaimer
 
-Independent information assistant, not an official EU service. Always confirm details in the
-official [Erasmus+ Programme Guide](https://erasmus-plus.ec.europa.eu/erasmus-programme-guide).
+AI answers can be incomplete. Official guidance: National Erasmus+ Office Palestine
+(<https://erasmus-plus.mohe.pna.ps>, erasmus.palestine@gmail.com) and the
+[Erasmus+ Programme Guide](https://erasmus-plus.ec.europa.eu/erasmus-programme-guide).
+The logo in `static/neo-logo.jpg` belongs to the National Erasmus+ Office Palestine.

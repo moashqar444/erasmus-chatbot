@@ -90,8 +90,10 @@ def test_load_knowledge_reads_all_markdown_files_in_order(tmp_path):
     assert load_knowledge(tmp_path) == "first\n\nsecond"
 
 
-def test_system_prompt_includes_palestine_notes():
-    assert "National Erasmus+ Office Palestine" in system_prompt()
+def test_system_prompt_includes_palestine_notes_and_office_contact():
+    prompt = system_prompt()
+    assert "National Erasmus+ Office Palestine" in prompt
+    assert "erasmus.palestine@gmail.com" in prompt and "{OFFICE_CONTACT}" not in prompt
 
 
 def test_parse_sse_line():

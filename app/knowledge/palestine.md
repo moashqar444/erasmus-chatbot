@@ -13,10 +13,15 @@ Sources: National Erasmus+ Office Palestine; EU factsheet "Erasmus+ for higher e
 - National Erasmus+ Office Palestine (NEO) - official Erasmus+ representative, gives free guidance to
   students, universities, youth organisations and NGOs:
   - Website: https://erasmus-plus.mohe.pna.ps
-  - Email: erasmus.palestine@gmail.com - Mobile: +970 562 503 831
+  - Email: erasmus.palestine@gmail.com - Phone: +970 562 503 831 (phone calls; no WhatsApp number is published)
   - Address: Ministry of Education and Higher Education, 3rd floor, Al-Masyoun, Ramallah
   - Social media: "Erasmus+ National Office Palestine" (Facebook, YouTube), @erasmus.palestine (Instagram)
-- The NEO does not pay grants or select students; selection is done by universities/consortia.
+- What the NEO does: information sessions, guidance on Erasmus+ actions and applications, partner-search and
+  contact seminars, promotion of projects, policy dialogue.
+- What the NEO does NOT do: it does not select students, pay grants, issue visas, or write acceptance /
+  invitation / visa support letters. Acceptance and invitation letters come from the HOST university; visa
+  decisions are made by the host country's consulate. For a visa problem, contact the host university's
+  international office first, then your home university's international office.
 
 ## Palestine's track record (EU statistics)
 - Exchange mobility (KA171) 2021-2024 calls: about 1,737 Palestinian students and staff planned to go to

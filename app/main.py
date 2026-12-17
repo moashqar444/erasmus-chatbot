@@ -26,7 +26,9 @@ log = logging.getLogger("erasmus")
 settings = get_settings()
 limiter = RateLimiter(settings.rate_limit_per_minute)
 
-app = FastAPI(title="Erasmus+ Guide", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(
+    title="Erasmus+ Assistant - National Erasmus+ Office Palestine", docs_url=None, redoc_url=None, openapi_url=None
+)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 

@@ -25,7 +25,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   els.toggle.textContent = t("toggle");
-  document.title = t("brand");
+  document.title = t("pageTitle");
   renderSuggestions();
   if (!state.history.length) {
     els.messages.innerHTML = "";

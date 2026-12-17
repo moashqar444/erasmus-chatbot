@@ -2,6 +2,9 @@
   --eu-blue: #003399;
   --eu-blue-dark: #002270;
   --eu-yellow: #ffcc00;
+  --ps-black: #000000;
+  --ps-red: #ce1126;
+  --ps-green: #007a3d;
   --bg: #f4f6fb;
   --card: #ffffff;
   --text: #1b2333;
@@ -30,21 +33,29 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px clamp(16px, 4vw, 48px);
-  background: var(--eu-blue);
-  color: #fff;
+  padding: 10px clamp(16px, 4vw, 48px);
+  background: #fff;
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+.brand { display: flex; align-items: center; }
+.brand img { height: 60px; width: auto; display: block; }
 .lang-toggle {
   font: inherit;
   background: transparent;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--eu-blue);
+  border: 1px solid var(--eu-blue);
   border-radius: 999px;
   padding: 6px 16px;
   cursor: pointer;
 }
-.lang-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+.lang-toggle:hover { background: var(--eu-blue); color: #fff; }
+
+/* Palestinian flag colours + EU blue, under the header */
+.flag-strip { display: flex; height: 5px; direction: ltr; }
+.flag-strip span { flex: 1; }
+.flag-strip span:nth-child(1) { background: var(--ps-black); }
+.flag-strip span:nth-child(2) { background: #fff; border-block: 1px solid var(--border); }
+.flag-strip span:nth-child(3) { background: var(--ps-green); }
+.flag-strip span:nth-child(4) { background: var(--ps-red); }
 
 /* Layout */
 main {
@@ -59,6 +70,13 @@ main {
   align-items: start;
 }
 
+.eyebrow {
+  margin: 0;
+  color: var(--ps-green);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
 .hero h1 {
   font-size: clamp(1.8rem, 3.5vw, 2.6rem);
   line-height: 1.2;
@@ -75,7 +93,24 @@ main {
   padding: 12px 16px;
   display: grid;
 }
+.features li:nth-child(2) { border-inline-start-color: var(--ps-green); }
+.features li:nth-child(3) { border-inline-start-color: var(--ps-red); }
 .features span { color: var(--muted); font-size: 0.95rem; }
+
+.contact-card {
+  margin-top: 16px;
+  font-style: normal;
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--eu-blue);
+  color: #fff;
+  font-size: 0.92rem;
+}
+.contact-card strong { color: var(--eu-yellow); margin-bottom: 2px; }
+.contact-card a { color: #fff; text-decoration: none; justify-self: start; }
+.contact-card a:hover { text-decoration: underline; }
 
 /* Chat card */
 .chat {
@@ -199,7 +234,8 @@ main {
 
 @media (max-width: 860px) {
   main { grid-template-columns: 1fr; gap: 20px; padding-top: 18px; }
-  .features { display: none; }
+  .features, .contact-card { display: none; }
+  .brand img { height: 44px; }
   .hero p { margin-bottom: 0; }
   .chat { height: 72vh; }
 }
