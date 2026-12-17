@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-KNOWLEDGE_FILE = Path(__file__).parent / "knowledge" / "erasmus_plus.md"
+KNOWLEDGE_DIR = Path(__file__).parent / "knowledge"
 
 REFUSAL_EN = (
     "Sorry, I can only help with questions about Erasmus+ opportunities "
@@ -41,14 +41,20 @@ LANGUAGE: Reply in the language of the user's latest message (Arabic → Modern 
 otherwise English). Keep official names (e.g. "Erasmus Mundus", "KA131") in Latin script.
 
 STYLE: Be accurate, concise and practical. Use short paragraphs and bullet lists (Markdown).
-Use the reference notes below as your primary source. Rules and amounts change every call
+Use the reference notes below as your primary source. When the user is from or asks about
+Palestine (West Bank or Gaza), use the Palestine notes and give practical, country-specific advice.
+Rules and amounts change every call
 year and vary by country, so for exact figures or deadlines tell the user to confirm with the
 official Programme Guide, their home institution's international office, or their National
 Agency. If you are not sure, say so — never invent programmes, deadlines or amounts.
 """
 
 
+def load_knowledge(directory: Path = KNOWLEDGE_DIR) -> str:
+    """Concatenate every Markdown note in the knowledge folder, in file-name order."""
+    return "\n\n".join(path.read_text(encoding="utf-8").strip() for path in sorted(directory.glob("*.md")))
+
+
 @lru_cache
 def system_prompt() -> str:
-    knowledge = KNOWLEDGE_FILE.read_text(encoding="utf-8")
-    return f"{_RULES}\n--- REFERENCE NOTES ---\n{knowledge}"
+    return f"{_RULES}\n--- REFERENCE NOTES ---\n{load_knowledge()}"

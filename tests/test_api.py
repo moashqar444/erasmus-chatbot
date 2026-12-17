@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import llm, main
-from app.prompts import REFUSAL_AR, REFUSAL_EN, system_prompt
+from app.prompts import REFUSAL_AR, REFUSAL_EN, load_knowledge, system_prompt
 
 
 @pytest.fixture
@@ -81,6 +81,17 @@ def test_system_prompt_contains_scope_rules_and_knowledge():
     prompt = system_prompt()
     assert REFUSAL_EN in prompt and REFUSAL_AR in prompt
     assert "Erasmus Mundus" in prompt and "REFERENCE NOTES" in prompt
+
+
+def test_load_knowledge_reads_all_markdown_files_in_order(tmp_path):
+    (tmp_path / "b.md").write_text("second", encoding="utf-8")
+    (tmp_path / "a.md").write_text("first\n", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
+    assert load_knowledge(tmp_path) == "first\n\nsecond"
+
+
+def test_system_prompt_includes_palestine_notes():
+    assert "National Erasmus+ Office Palestine" in system_prompt()
 
 
 def test_parse_sse_line():

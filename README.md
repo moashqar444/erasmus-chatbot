@@ -7,7 +7,7 @@ youth exchanges, eligibility, deadlines and how to apply. Off-topic questions ar
 - **Backend:** FastAPI, streaming responses over Server-Sent Events.
 - **Frontend:** plain HTML/CSS/JS (no build step), RTL layout for Arabic.
 - **LLM:** any OpenAI-compatible API (default: OpenRouter free models with automatic fallback).
-- **Grounding:** curated reference notes in `app/knowledge/erasmus_plus.md`, injected into the system prompt.
+- **Grounding:** curated reference notes in `app/knowledge/*.md` (general programme + Palestine), injected into the system prompt.
 
 ## How the scope is enforced
 
@@ -25,7 +25,7 @@ app/
   llm.py           streaming client for OpenAI-compatible chat APIs
   prompts.py       system prompt + refusal messages
   guard.py         language detection, input cleaning, history trimming, rate limiting
-  knowledge/       Erasmus+ reference notes (edit to update facts)
+  knowledge/       reference notes, one Markdown file per topic (all *.md are loaded)
 static/            index.html, styles.css, i18n.js, markdown.js, app.js
 deploy/            systemd unit + install script
 tests/             pytest suite (no network needed)
@@ -81,7 +81,9 @@ which uvicorn reads via `--proxy-headers`.
 
 ## Updating the knowledge
 
-Edit `app/knowledge/erasmus_plus.md` (for example when a new Programme Guide is published) and restart
+Every `*.md` file in `app/knowledge/` is loaded (in file-name order) into the system prompt: `erasmus_plus.md`
+for the general programme, `palestine.md` for Palestine-specific guidance. Add or edit a file (for example when a
+new Programme Guide is published) and restart
 the service. Keep it factual and concise; it is sent with every request.
 
 ## Disclaimer
