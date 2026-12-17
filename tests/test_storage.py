@@ -1,3 +1,4 @@
+from app.guard import has_meaningful_text, normalize_question
 from app.prompts import REFUSAL_EN, is_refusal
 from app.storage import ChatStore, Filters, hash_client
 
@@ -50,9 +51,63 @@ def test_filters_ignore_unknown_values(tmp_path):
     assert store.list_messages(Filters(lang="fr", status="drop table"))["total"] == 4
 
 
+def test_cached_answer_rules(tmp_path):
+    store = ChatStore(tmp_path / "chat.db")
+
+    def log(conv, q, a, status="answered", first=True):
+        return store.log_exchange(
+            conversation_id=conv,
+            lang="en",
+            question=q,
+            answer=a,
+            status=status,
+            model="m",
+            latency_ms=1,
+            client_hash="h",
+            is_first=first,
+        )
+
+    log("a", "What is KA171?", "Answer A")
+    assert store.cached_answer("what is ka171", 7) == "Answer A"
+    assert store.cached_answer("what is ka171", 0) is None
+    log("b", "Follow-up only", "Answer B", first=False)
+    assert store.cached_answer("follow up only", 7) is None
+    bad = log("c", "Rated badly?", "Bad answer")
+    store.set_rating(bad, "c", -1)
+    assert store.cached_answer("rated badly", 7) is None
+
+
+def test_migration_adds_columns_to_old_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    db.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL,"
+        " created_at TEXT NOT NULL, lang TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '',"
+        " status TEXT NOT NULL, model TEXT, latency_ms INTEGER, client_hash TEXT, rating INTEGER)"
+    )
+    db.execute(
+        "INSERT INTO messages (conversation_id, created_at, lang, question, answer, status)"
+        " VALUES ('x', datetime('now'), 'en', 'Old Question?', 'Old answer', 'answered')"
+    )
+    db.commit()
+    db.close()
+    store = ChatStore(path)
+    assert store.cached_answer("old question", 7) == "Old answer"
+
+
 def test_hash_client_is_stable_and_not_the_ip():
     assert hash_client("1.2.3.4", "s") == hash_client("1.2.3.4", "s")
     assert "1.2.3.4" not in hash_client("1.2.3.4", "s")
+
+
+def test_meaningful_text_and_normalisation():
+    assert not has_meaningful_text("ttttt")
+    assert not has_meaningful_text("??? 123")
+    assert has_meaningful_text("hi")
+    assert has_meaningful_text("ما")
+    assert normalize_question("  What is  KA171?! ") == "what is ka171"
 
 
 def test_is_refusal():

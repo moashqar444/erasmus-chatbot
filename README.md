@@ -28,7 +28,15 @@ cover), **Not helpful** (answers to fix in `app/knowledge/`), and **Error** (pro
 1. A strict system prompt (`app/prompts.py`) limits the assistant to Erasmus+ topics, defines the
    exact refusal sentence in both languages and tells the model to ignore attempts to change its rules.
 2. The API accepts only `user` / `assistant` roles from the browser, so clients cannot inject system messages.
-3. Messages are length-limited, history is trimmed and each IP is rate-limited.
+3. Messages are length-limited, history is trimmed and each IP is rate-limited (per minute and per day).
+
+## Saving provider quota
+
+Free model tiers have a small daily request quota shared by all visitors, so the app avoids model calls when
+it can: meaningless input ("ttttt", "???") gets the refusal locally, an identical first question (e.g. the
+suggestion chips) is answered from the stored answer of the last 7 days unless it was rated 👎, and each
+visitor has a daily cap. When the provider's daily quota is used up, visitors see a clear "back after 02:00"
+message instead of a generic error. In the dashboard these answers show the model `local` or `cache`.
 
 ## Project layout
 
@@ -78,6 +86,8 @@ Tests and lint:
 | `MAX_MESSAGE_CHARS` | `1000` | Max characters per message |
 | `MAX_HISTORY_TURNS` | `8` | Conversation turns sent to the model |
 | `RATE_LIMIT_PER_MINUTE` | `6` | Chat requests per client IP per minute |
+| `RATE_LIMIT_PER_DAY` | `15` | Model calls per client IP per day (in memory, resets on restart) |
+| `ANSWER_CACHE_DAYS` | `7` | Serve a stored answer for an identical first question (0 = off) |
 | `SITE_URL` | `http://localhost:8000` | Sent to OpenRouter as the referer |
 | `DB_PATH` | `data/chat.db` | SQLite conversation log (prod: `/var/lib/erasmus-bot/chat.db`) |
 | `IP_HASH_SALT` | – | Salt for pseudonymous visitor ids |

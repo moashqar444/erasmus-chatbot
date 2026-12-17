@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field
 
 from app import llm
 from app.config import get_settings
-from app.guard import RateLimiter, clean_text, detect_language, trim_history
-from app.prompts import is_refusal, system_prompt
+from app.guard import RateLimiter, clean_text, detect_language, has_meaningful_text, normalize_question, trim_history
+from app.prompts import REFUSAL_AR, REFUSAL_EN, is_refusal, system_prompt
 from app.storage import ChatStore, hash_client
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -29,6 +29,7 @@ log = logging.getLogger("erasmus")
 
 settings = get_settings()
 limiter = RateLimiter(settings.rate_limit_per_minute)
+daily_limiter = RateLimiter(settings.rate_limit_per_day, window_s=86400)
 store = ChatStore(settings.db_path)
 
 app = FastAPI(
@@ -57,12 +58,25 @@ ERRORS = {
     "en": {
         "busy": "The assistant is busy right now. Please try again in a minute.",
         "rate": "You're sending messages too quickly. Please wait a moment.",
+        "daily": "You've reached today's question limit. Please come back tomorrow, or email "
+        "erasmus.palestine@gmail.com.",
+        "quota": "The assistant has reached its daily limit and will be back after 02:00 (Palestine time). "
+        "Meanwhile you can email erasmus.palestine@gmail.com.",
     },
     "ar": {
         "busy": "المساعد مشغول حاليًا. يرجى المحاولة مرة أخرى بعد دقيقة.",
         "rate": "أنت ترسل الرسائل بسرعة كبيرة. يرجى الانتظار قليلًا.",
+        "daily": "لقد وصلت إلى الحد اليومي للأسئلة. يرجى العودة غدًا أو مراسلة erasmus.palestine@gmail.com.",
+        "quota": "وصل المساعد إلى حده اليومي وسيعود بعد الساعة 02:00 بتوقيت فلسطين. "
+        "يمكنك في الأثناء مراسلة erasmus.palestine@gmail.com.",
     },
 }
+REFUSALS = {"en": REFUSAL_EN, "ar": REFUSAL_AR}
+
+
+async def replay(text: str) -> AsyncIterator[str]:
+    """Stream a ready-made answer (cache or local refusal) the same way as a model reply."""
+    yield text
 
 
 def client_ip(request: Request) -> str:
@@ -97,17 +111,31 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     if not limiter.allow(ip):
         raise HTTPException(status_code=429, detail=ERRORS[lang]["rate"])
 
-    messages = [{"role": "system", "content": system_prompt()}, *history]
+    is_first = sum(m["role"] == "user" for m in history) == 1
+    meta: dict = {}
+    if not has_meaningful_text(question):
+        source, meta["model"] = replay(REFUSALS[lang]), "local"
+    elif is_first and (
+        cached := await asyncio.to_thread(store.cached_answer, normalize_question(question), settings.answer_cache_days)
+    ):
+        source, meta["model"] = replay(cached), "cache"
+    elif not daily_limiter.allow(ip):
+        raise HTTPException(status_code=429, detail=ERRORS[lang]["daily"])
+    else:
+        source = llm.stream_chat(settings, [{"role": "system", "content": system_prompt()}, *history], meta)
 
     async def events() -> AsyncIterator[str]:
         started = time.monotonic()
-        meta: dict = {}
         parts: list[str] = []
         status = "answered"
         try:
-            async for chunk in llm.stream_chat(settings, messages, meta):
+            async for chunk in source:
                 parts.append(chunk)
                 yield sse("token", chunk)
+        except llm.QuotaExceeded:
+            log.warning("provider daily quota used up")
+            status = "error"
+            yield sse("error", ERRORS[lang]["quota"])
         except Exception:  # noqa: BLE001 - never leak provider errors to the browser
             log.exception("chat failed")
             status = "error"
@@ -126,6 +154,7 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
                 model=meta.get("model"),
                 latency_ms=int((time.monotonic() - started) * 1000),
                 client_hash=hash_client(ip, settings.ip_hash_salt),
+                is_first=is_first,
             )
             yield sse("meta", {"message_id": message_id})
         except Exception:  # noqa: BLE001 - logging must never break the chat

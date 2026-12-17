@@ -20,6 +20,17 @@ def detect_language(text: str) -> str:
     return "ar" if arabic / len(letters) >= 0.3 else "en"
 
 
+def has_meaningful_text(text: str) -> bool:
+    """False for input with fewer than two letters or one repeated letter (e.g. "???", "ttttt")."""
+    letters = [ch.lower() for ch in text if ch.isalpha()]
+    return len(letters) >= 2 and len(set(letters)) > 1
+
+
+def normalize_question(text: str) -> str:
+    """Cache key for a question: lower-case words only, so punctuation/spacing differences match."""
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
 def clean_text(text: str, max_chars: int) -> str:
     """Strip control characters and surrounding whitespace, then truncate."""
     return _CONTROL.sub("", text).strip()[:max_chars]

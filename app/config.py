@@ -28,6 +28,10 @@ class Settings:
     max_message_chars: int = field(default_factory=lambda: int(os.getenv("MAX_MESSAGE_CHARS", "1000")))
     max_history_turns: int = field(default_factory=lambda: int(os.getenv("MAX_HISTORY_TURNS", "8")))
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE", "6")))
+    # Per-visitor daily cap, so one visitor cannot use up the provider's shared daily quota.
+    rate_limit_per_day: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_DAY", "15")))
+    # Reuse a stored answer for an identical first question asked within this many days (0 = off).
+    answer_cache_days: int = field(default_factory=lambda: int(os.getenv("ANSWER_CACHE_DAYS", "7")))
 
     site_url: str = field(default_factory=lambda: os.getenv("SITE_URL", "http://localhost:8000"))
 

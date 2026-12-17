@@ -1,4 +1,6 @@
+import dataclasses
 import json
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +21,9 @@ def client(monkeypatch):
             yield part
 
     monkeypatch.setattr(llm, "stream_chat", fake_stream)
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, answer_cache_days=0))
     main.limiter._hits.clear()
+    main.daily_limiter._hits.clear()
     c = TestClient(main.app)
     c.captured = captured
     return c
@@ -83,6 +87,50 @@ def test_refusals_are_classified(client, monkeypatch):
         "/api/chat", json={"messages": [{"role": "user", "content": "ما عاصمة فرنسا؟"}], "conversation_id": conv}
     )
     assert main.store.conversation(conv)[-1]["status"] == "refused"
+
+
+def ask(client, text, conv=None):
+    body = {"messages": [{"role": "user", "content": text}], "conversation_id": conv or str(uuid.uuid4())}
+    r = client.post("/api/chat", json=body)
+    return r, (parse_events(r.text) if r.status_code == 200 else [])
+
+
+def test_quota_exhaustion_gives_clear_message(client, monkeypatch):
+    async def quota(settings, messages, meta=None):
+        raise llm.QuotaExceeded("daily")
+        yield ""  # pragma: no cover
+
+    monkeypatch.setattr(llm, "stream_chat", quota)
+    _, events = ask(client, "ما هي منحة موندوس؟")
+    assert events[0][0] == "error" and "02:00" in events[0][1]
+
+
+def test_meaningless_input_is_refused_without_calling_the_model(client):
+    conv = str(uuid.uuid4())
+    _, events = ask(client, "ttttt ???", conv)
+    assert "".join(d for e, d in events if e == "token") == REFUSAL_EN
+    assert "messages" not in client.captured
+    row = main.store.conversation(conv)[-1]
+    assert row["model"] == "local" and row["status"] == "refused"
+
+
+def test_identical_first_question_is_served_from_cache(client, monkeypatch):
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, answer_cache_days=7))
+    question = f"Cache test question {uuid.uuid4().hex[:6]}?"
+    ask(client, question)
+    client.captured.clear()
+    conv = str(uuid.uuid4())
+    _, events = ask(client, "  " + question.upper().rstrip("?") + "!! ", conv)
+    assert "".join(d for e, d in events if e == "token") == "Erasmus+ is great."
+    assert "messages" not in client.captured  # model not called
+    assert main.store.conversation(conv)[-1]["model"] == "cache"
+
+
+def test_per_visitor_daily_limit(client, monkeypatch):
+    monkeypatch.setattr(main.daily_limiter, "limit", 1)
+    assert ask(client, "First Erasmus question")[0].status_code == 200
+    r, _ = ask(client, "Second Erasmus question")
+    assert r.status_code == 429 and "tomorrow" in r.json()["detail"]
 
 
 def test_chat_rejects_bad_conversation_id(client):

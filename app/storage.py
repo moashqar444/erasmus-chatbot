@@ -6,9 +6,11 @@ import hashlib
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from app.guard import normalize_question
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
@@ -22,11 +24,19 @@ CREATE TABLE IF NOT EXISTS messages (
     model           TEXT,
     latency_ms      INTEGER,
     client_hash     TEXT,
-    rating          INTEGER                    -- 1 helpful, -1 not helpful, NULL none
+    rating          INTEGER,                   -- 1 helpful, -1 not helpful, NULL none
+    question_key    TEXT,                      -- normalised question (answer cache)
+    is_first        INTEGER NOT NULL DEFAULT 0 -- 1 = first question of its conversation
 );
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
 """
+
+# Columns added after the first release; created on start-up for existing databases.
+MIGRATIONS = {
+    "question_key": "ALTER TABLE messages ADD COLUMN question_key TEXT",
+    "is_first": "ALTER TABLE messages ADD COLUMN is_first INTEGER NOT NULL DEFAULT 0",
+}
 
 STATUSES = ("answered", "refused", "error")
 
@@ -79,6 +89,24 @@ class ChatStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
+            self._migrate(db)
+
+    @staticmethod
+    def _migrate(db: sqlite3.Connection) -> None:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(messages)")}
+        missing = [name for name in MIGRATIONS if name not in columns]
+        for name in missing:
+            db.execute(MIGRATIONS[name])
+        if missing:  # backfill rows logged before these columns existed
+            for row in db.execute("SELECT id, question FROM messages").fetchall():
+                db.execute(
+                    "UPDATE messages SET question_key = ? WHERE id = ?",
+                    (normalize_question(row["question"]), row["id"]),
+                )
+            db.execute(
+                "UPDATE messages SET is_first = 1 WHERE id IN (SELECT MIN(id) FROM messages GROUP BY conversation_id)"
+            )
+        db.execute("CREATE INDEX IF NOT EXISTS idx_messages_cache ON messages(question_key, is_first, status)")
 
     @contextmanager
     def _connect(self):
@@ -103,11 +131,12 @@ class ChatStore:
         model: str | None,
         latency_ms: int,
         client_hash: str,
+        is_first: bool = False,
     ) -> int:
         with self._connect() as db:
             cur = db.execute(
                 "INSERT INTO messages (conversation_id, created_at, lang, question, answer, status, model,"
-                " latency_ms, client_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " latency_ms, client_hash, question_key, is_first) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     conversation_id,
                     datetime.now(UTC).isoformat(timespec="seconds"),
@@ -118,9 +147,26 @@ class ChatStore:
                     model,
                     latency_ms,
                     client_hash,
+                    normalize_question(question),
+                    int(is_first),
                 ),
             )
             return int(cur.lastrowid)
+
+    def cached_answer(self, question_key: str, max_age_days: int) -> str | None:
+        """Latest good answer to the same first question (never one rated "not helpful")."""
+        if max_age_days <= 0 or not question_key:
+            return None
+        since = (datetime.now(UTC) - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT answer FROM messages
+                   WHERE question_key = ? AND is_first = 1 AND status = 'answered'
+                     AND COALESCE(rating, 0) >= 0 AND created_at >= ? AND answer != ''
+                   ORDER BY id DESC LIMIT 1""",
+                (question_key, since),
+            ).fetchone()
+        return row["answer"] if row else None
 
     def set_rating(self, message_id: int, conversation_id: str, rating: int) -> bool:
         """Rate a message; the conversation id must match, so visitors can only rate their own answers."""

@@ -17,6 +17,10 @@ class LLMError(RuntimeError):
     """Raised when the upstream model provider fails."""
 
 
+class QuotaExceeded(LLMError):
+    """The provider refused the request because a (daily) usage limit is used up."""
+
+
 async def stream_chat(
     settings: Settings, messages: list[dict[str, str]], meta: dict | None = None
 ) -> AsyncIterator[str]:
@@ -45,6 +49,8 @@ async def stream_chat(
         if resp.status_code != 200:
             body = (await resp.aread())[:300]
             log.warning("LLM HTTP %s: %s", resp.status_code, body)
+            if resp.status_code == 429 and b"per-day" in body:
+                raise QuotaExceeded("daily provider quota used up")
             raise LLMError(f"upstream status {resp.status_code}")
         async for line in resp.aiter_lines():
             chunk, model = _parse_sse_line(line)
