@@ -132,7 +132,14 @@ main {
 }
 .table-wrap { overflow-x: auto; margin: 0 0 8px; }
 .bubble table { border-collapse: collapse; font-size: 0.92rem; min-width: 100%; }
-.bubble th, .bubble td { border: 1px solid var(--border); padding: 6px 8px; text-align: start; vertical-align: top; }
+.bubble th, .bubble td {
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+  min-width: 7em;
+}
 .bubble th { background: rgba(0, 51, 153, 0.08); }
 
 .suggestions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
