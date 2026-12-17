@@ -87,7 +87,8 @@ Tests and lint:
 | `LLM_MODELS` | Nemotron Ultra, Gemma 4, Nemotron Super (free) | Comma-separated; extra models are OpenRouter fallbacks |
 | `LLM_MAX_TOKENS` | `1200` | Max reply length |
 | `LLM_TIMEOUT_S` | `120` | Upstream timeout |
-| `MAX_MESSAGE_CHARS` | `1000` | Max characters per message |
+| `MAX_MESSAGE_CHARS` | `1000` | Max characters per user question; longer questions are rejected by the API (HTTP 413) |
+| `MAX_CONTEXT_ANSWER_CHARS` | `4000` | Earlier bot answers sent back as context are trimmed to this length |
 | `MAX_HISTORY_TURNS` | `8` | Conversation turns sent to the model |
 | `RATE_LIMIT_PER_MINUTE` | `6` | Chat requests per client IP per minute |
 | `LLM_PAID_MODELS` | DeepSeek V4.1 Flash, Gemini 2.5 Flash-Lite | Paid fallback when the free models are unavailable |

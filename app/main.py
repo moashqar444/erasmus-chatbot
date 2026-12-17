@@ -56,6 +56,7 @@ class FeedbackRequest(BaseModel):
 ERRORS = {
     "en": {
         "busy": "The assistant is busy right now. Please try again in a minute.",
+        "too_long": "Your question is too long. Please keep it under {limit} characters.",
         "rate": "You're sending messages too quickly. Please wait a moment.",
         "daily": "You've reached the fair-use limit of questions for today. Please come back tomorrow, "
         "or email erasmus.palestine@gmail.com.",
@@ -64,6 +65,7 @@ ERRORS = {
     },
     "ar": {
         "busy": "المساعد مشغول حاليًا. يرجى المحاولة مرة أخرى بعد دقيقة.",
+        "too_long": "سؤالك طويل جدًا. يرجى ألا يتجاوز {limit} حرف.",
         "rate": "أنت ترسل الرسائل بسرعة كبيرة. يرجى الانتظار قليلًا.",
         "daily": "لقد وصلت إلى الحد اليومي للاستخدام العادل. يرجى العودة غدًا أو مراسلة erasmus.palestine@gmail.com.",
         "quota": "وصل المساعد إلى حده اليومي وسيعود بعد الساعة 02:00 بتوقيت فلسطين. "
@@ -99,7 +101,14 @@ async def healthz() -> dict[str, str]:
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
-    history = [{"role": m.role, "content": clean_text(m.content, settings.max_message_chars)} for m in body.messages]
+    limit = settings.max_message_chars
+    for m in body.messages:
+        if m.role == "user" and len(m.content.strip()) > limit:
+            lang = detect_language(m.content)
+            raise HTTPException(status_code=413, detail=ERRORS[lang]["too_long"].format(limit=limit))
+    history = [
+        {"role": m.role, "content": clean_text(m.content, settings.max_context_answer_chars)} for m in body.messages
+    ]
     history = trim_history(history, settings.max_history_turns)
     if not history or history[-1]["role"] != "user":
         raise HTTPException(status_code=422, detail="Last message must be from the user.")

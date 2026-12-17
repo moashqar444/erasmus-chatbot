@@ -134,6 +134,39 @@ def test_fair_use_limit_per_visitor(client, monkeypatch):
     assert ask(client, "zzzz")[0].status_code == 200  # local answers never count or get blocked
 
 
+def test_long_questions_are_rejected_not_truncated(client):
+    r, _ = ask(client, "Erasmus " * 126)  # 1008 characters after strip
+    assert r.status_code == 413 and "1000" in r.json()["detail"]
+    r, _ = ask(client, "إيراسموس " * 120)
+    assert r.status_code == 413 and "طويل" in r.json()["detail"]
+    assert "messages" not in client.captured  # model never called
+    assert ask(client, "E" * 999 + "?")[0].status_code == 200  # exactly 1000 is allowed
+
+
+def test_long_question_hidden_in_history_is_rejected(client):
+    body = {
+        "messages": [
+            {"role": "user", "content": "x" * 5000},
+            {"role": "assistant", "content": "ok"},
+            {"role": "user", "content": "short"},
+        ]
+    }
+    assert client.post("/api/chat", json=body).status_code == 413
+
+
+def test_long_previous_answers_are_kept_as_context(client):
+    long_answer = "A" * 3000
+    body = {
+        "messages": [
+            {"role": "user", "content": "Tell me about KA171"},
+            {"role": "assistant", "content": long_answer},
+            {"role": "user", "content": "And deadlines?"},
+        ]
+    }
+    assert client.post("/api/chat", json=body).status_code == 200
+    assert client.captured["messages"][2]["content"] == long_answer
+
+
 def test_chat_rejects_bad_conversation_id(client):
     body = {"messages": [{"role": "user", "content": "hi"}], "conversation_id": "<script>"}
     assert client.post("/api/chat", json=body).status_code == 422

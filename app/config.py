@@ -31,7 +31,10 @@ class Settings:
     llm_max_tokens: int = field(default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "1200")))
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "120")))
 
+    # Hard limit for user questions: longer ones are rejected by the API (not truncated).
     max_message_chars: int = field(default_factory=lambda: int(os.getenv("MAX_MESSAGE_CHARS", "1000")))
+    # Earlier assistant answers sent back as context are trimmed to this length.
+    max_context_answer_chars: int = field(default_factory=lambda: int(os.getenv("MAX_CONTEXT_ANSWER_CHARS", "4000")))
     max_history_turns: int = field(default_factory=lambda: int(os.getenv("MAX_HISTORY_TURNS", "8")))
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE", "6")))
     # Fair use: model-answered questions per visitor (IP) in any 24 hours. Cached/local answers don't count.
