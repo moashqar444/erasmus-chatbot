@@ -231,6 +231,8 @@ main {
   color: var(--muted);
 }
 .footer a { color: var(--eu-blue); }
+.credit { display: inline-flex; gap: 4px; }
+.credit a { font-weight: 700; }
 
 @media (max-width: 860px) {
   main { grid-template-columns: 1fr; gap: 20px; padding-top: 18px; }
