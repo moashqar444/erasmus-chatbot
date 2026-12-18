@@ -85,7 +85,7 @@ Tests and lint:
 | `LLM_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible endpoint |
 | `LLM_API_KEY` | – | API key for the endpoint |
 | `LLM_MODELS` | Nemotron Ultra, Gemma 4, Nemotron Super (free) | Comma-separated; extra models are OpenRouter fallbacks |
-| `LLM_MAX_TOKENS` | `1200` | Max reply length |
+| `LLM_MAX_TOKENS` | `4000` | Max reply length, including hidden reasoning tokens of "thinking" models. Cut-off answers are flagged `incomplete` and never cached |
 | `LLM_TIMEOUT_S` | `120` | Upstream timeout |
 | `MAX_MESSAGE_CHARS` | `1000` | Max characters per user question; longer questions are rejected by the API (HTTP 413) |
 | `MAX_CONTEXT_ANSWER_CHARS` | `4000` | Earlier bot answers sent back as context are trimmed to this length |

@@ -43,7 +43,7 @@ MIGRATIONS = {
 }
 NO_MODEL_CALL = ("cache", "local")
 
-STATUSES = ("answered", "refused", "error")
+STATUSES = ("answered", "incomplete", "refused", "error")
 
 
 @dataclass(frozen=True)
@@ -207,6 +207,7 @@ class ChatStore:
                            COUNT(DISTINCT conversation_id) AS conversations,
                            COUNT(DISTINCT client_hash) AS visitors,
                            SUM(status = 'answered') AS answered,
+                           SUM(status = 'incomplete') AS incomplete,
                            SUM(status = 'refused') AS refused,
                            SUM(status = 'error') AS errors,
                            SUM(lang = 'ar') AS arabic,

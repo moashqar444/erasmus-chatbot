@@ -28,7 +28,8 @@ class Settings:
             "LLM_PAID_MODELS", "deepseek/deepseek-v4.1-flash,google/gemini-2.5-flash-lite"
         )
     )
-    llm_max_tokens: int = field(default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "1200")))
+    # Includes hidden reasoning tokens of "thinking" models, so keep it well above the visible answer length.
+    llm_max_tokens: int = field(default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "4000")))
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "120")))
 
     # Hard limit for user questions: longer ones are rejected by the API (not truncated).

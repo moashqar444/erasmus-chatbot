@@ -36,6 +36,7 @@ function renderKpis(t) {
     ["Questions", t.questions, `${t.conversations} conversations`],
     ["Visitors", t.visitors, "unique (hashed IP)"],
     ["Answered", t.answered, pct(t.answered, t.questions)],
+    ["Incomplete (cut off)", t.incomplete, pct(t.incomplete, t.questions), t.incomplete > 0],
     ["Refused (off-topic)", t.refused, pct(t.refused, t.questions), t.refused > 0],
     ["Errors", t.errors, pct(t.errors, t.questions), t.errors > 0],
     ["Feedback", `👍 ${t.helpful} · 👎 ${t.not_helpful}`, pct(t.helpful, t.helpful + t.not_helpful) + " helpful"],

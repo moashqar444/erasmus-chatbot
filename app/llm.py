@@ -30,8 +30,8 @@ async def stream_chat(
 ) -> AsyncIterator[str]:
     """Yield text chunks of the assistant reply.
 
-    ``meta`` is filled with ``model`` (the model that answered), ``tier`` ("free"/"paid") and, when the
-    provider reports it, ``cost`` in USD.
+    ``meta`` is filled with ``model`` (the model that answered), ``tier`` ("free"/"paid"),
+    ``finish_reason`` ("length" = cut off by the token limit) and, when reported, ``cost`` in USD.
     """
     meta = {} if meta is None else meta
     tiers = [("free", settings.llm_models), ("paid", settings.llm_paid_models)]
@@ -85,6 +85,9 @@ async def _stream_models(
             if event:
                 if event.get("model"):
                     meta["model"] = event["model"]
+                finish = (event.get("choices") or [{}])[0].get("finish_reason")
+                if finish:
+                    meta["finish_reason"] = finish
                 cost = (event.get("usage") or {}).get("cost")
                 if cost is not None:
                     meta["cost"] = float(cost)

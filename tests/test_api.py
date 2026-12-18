@@ -94,6 +94,22 @@ def ask(client, text, conv=None):
     return r, (parse_events(r.text) if r.status_code == 200 else [])
 
 
+def test_cut_off_answer_is_flagged_and_never_cached(client, monkeypatch):
+    async def cut_off(settings, messages, meta=None):
+        meta["finish_reason"] = "length"
+        yield "**12 October"
+
+    monkeypatch.setattr(llm, "stream_chat", cut_off)
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, answer_cache_days=7))
+    question = f"Long deadlines question {uuid.uuid4().hex[:6]}?"
+    conv = str(uuid.uuid4())
+    _, events = ask(client, question, conv)
+    text = "".join(d for e, d in events if e == "token")
+    assert text.startswith("**12 October") and "cut off" in text
+    assert main.store.conversation(conv)[-1]["status"] == "incomplete"
+    assert main.store.cached_answer(main.normalize_question(question), 7) is None
+
+
 def test_quota_exhaustion_gives_clear_message(client, monkeypatch):
     async def quota(settings, messages, meta=None):
         raise llm.QuotaExceeded("daily")

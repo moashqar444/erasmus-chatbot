@@ -57,6 +57,7 @@ ERRORS = {
     "en": {
         "busy": "The assistant is busy right now. Please try again in a minute.",
         "too_long": "Your question is too long. Please keep it under {limit} characters.",
+        "cut_off": "\n\n_(The answer was cut off because it is long. Ask about one part, e.g. one deadline.)_",
         "rate": "You're sending messages too quickly. Please wait a moment.",
         "daily": "You've reached the fair-use limit of questions for today. Please come back tomorrow, "
         "or email erasmus.palestine@gmail.com.",
@@ -66,6 +67,7 @@ ERRORS = {
     "ar": {
         "busy": "المساعد مشغول حاليًا. يرجى المحاولة مرة أخرى بعد دقيقة.",
         "too_long": "سؤالك طويل جدًا. يرجى ألا يتجاوز {limit} حرف.",
+        "cut_off": "\n\n_(انقطعت الإجابة لأنها طويلة. اسأل عن جزء واحد، مثل نشاط أو موعد نهائي واحد.)_",
         "rate": "أنت ترسل الرسائل بسرعة كبيرة. يرجى الانتظار قليلًا.",
         "daily": "لقد وصلت إلى الحد اليومي للاستخدام العادل. يرجى العودة غدًا أو مراسلة erasmus.palestine@gmail.com.",
         "quota": "وصل المساعد إلى حده اليومي وسيعود بعد الساعة 02:00 بتوقيت فلسطين. "
@@ -149,6 +151,11 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
             log.exception("chat failed")
             status = "error"
             yield sse("error", ERRORS[lang]["busy"])
+        if status == "answered" and meta.get("finish_reason") == "length":
+            status = "incomplete"  # never served from the cache
+            notice = ERRORS[lang]["cut_off"]
+            parts.append(notice)
+            yield sse("token", notice)
         answer = "".join(parts)
         if status == "answered" and is_refusal(answer):
             status = "refused"
